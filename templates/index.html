@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Hand Drawing</title>
+
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+
+    <style>
+        body {
+            background: #111;
+            color: white;
+            text-align: center;
+            font-family: sans-serif;
+        }
+
+        img {
+            width: 95%;
+            max-width: 640px;
+            background: black;
+            border: 1px solid #555;
+        }
+
+        button {
+            padding: 15px 25px;
+            margin: 10px;
+            font-size: 17px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h2>Hand Drawing</h2>
+
+    <p id="status">آماده اتصال</p>
+
+    <button onclick="startCamera()">
+        فعال کردن دوربین
+    </button>
+
+    <button onclick="clearDrawing()">
+        پاک کردن صفحه
+    </button>
+
+    <br>
+
+    <video id="video" autoplay playsinline hidden></video>
+
+    <canvas id="canvas" width="640" height="360" hidden></canvas>
+
+    <img id="output">
+
+    <script>
+
+        const socket = io();
+
+        const video = document.getElementById("video");
+        const canvas = document.getElementById("canvas");
+        const ctx = canvas.getContext("2d");
+
+        const output = document.getElementById("output");
+        const status = document.getElementById("status");
+
+        let cameraReady = false;
+        let sending = false;
+
+        socket.on("connect", () => {
+            status.innerText = "متصل شد";
+        });
+
+        socket.on("disconnect", () => {
+            status.innerText = "اتصال قطع شد";
+        });
+
+        socket.on("result", (image) => {
+            output.src = image;
+            sending = false;
+        });
+
+        async function startCamera() {
+
+            try {
+
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: "user",
+                        width: 640,
+                        height: 360
+                    },
+                    audio: false
+                });
+
+                video.srcObject = stream;
+
+                await video.play();
+
+                cameraReady = true;
+
+                status.innerText = "دوربین فعال شد";
+
+            } catch (error) {
+
+                status.innerText = "دسترسی دوربین داده نشد";
+
+                console.log(error);
+            }
+        }
+
+        function sendFrame() {
+
+            if (!cameraReady || sending || !socket.connected) {
+                return;
+            }
+
+            if (video.readyState !== 4) {
+                return;
+            }
+
+            sending = true;
+
+            ctx.save();
+
+            ctx.translate(640, 0);
+            ctx.scale(-1, 1);
+
+            ctx.drawImage(video, 0, 0, 640, 360);
+
+            ctx.restore();
+
+            const image = canvas.toDataURL("image/jpeg", 0.65);
+
+            socket.emit("frame", image);
+        }
+
+        function clearDrawing() {
+            socket.emit("clear");
+        }
+
+        setInterval(sendFrame, 125);
+
+    </script>
+
+</body>
+</html>
